@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Modular Frontend Counter System</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-top: 20px;
+            background-color: #f4f4f4;
+            color: #333;
+        }
+        #app {
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+            width: 90%;
+            max-width: 800px;
+            text-align: center;
+        }
+        h1 {
+            color: #0056b3;
+            margin-bottom: 25px;
+        }
+        #global-status {
+            margin-top: 30px;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background-color: #e9f7ef;
+            color: #28a745;
+            font-weight: bold;
+        }
+        #counters-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            justify-content: center;
+            margin-top: 20px;
+        }
+        .counter-module {
+            border: 1px solid #007bff;
+            border-radius: 8px;
+            padding: 20px;
+            background-color: #e0f7fa;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+            width: 180px;
+            text-align: center;
+        }
+        .counter-module h3 {
+            margin-top: 0;
+            color: #007bff;
+        }
+        .counter-module .count-display {
+            font-size: 2.5em;
+            margin: 15px 0;
+            color: #333;
+        }
+        .counter-module button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            margin: 0 5px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1em;
+            transition: background-color 0.2s ease;
+        }
+        .counter-module button:hover {
+            background-color: #0056b3;
+        }
+        #add-counter {
+            background-color: #28a745;
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            margin-top: 30px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1.1em;
+            transition: background-color 0.2s ease;
+        }
+        #add-counter:hover {
+            background-color: #218838;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <h1>Modular Frontend Counter System</h1>
+
+        <!-- This section demonstrates global application state and communication -->
+        <div id="global-status">
+            Total active counters: <span id="active-count">0</span>
+            <br>
+            Last updated counter: <span id="last-updated">None</span>
+        </div>
+
+        <button id="add-counter">Add New Counter Module</button>
+
+        <!-- This container will hold dynamically created counter modules -->
+        <div id="counters-container"></div>
+    </div>
+
+    <script>
+        // --- Core System Design Concept: Event Bus for Loose Coupling ---
+        // A simple global event bus allows different modules to communicate
+        // without direct dependencies, promoting scalability and maintainability.
+        const EventBus = {
+            events: {},
+            subscribe(event, callback) {
+                if (!this.events[event]) {
+                    this.events[event] = [];
+                }
+                this.events[event].push(callback);
+            },
+            publish(event, data) {
+                if (this.events[event]) {
+                    this.events[event].forEach(callback => callback(data));
+                }
+            }
+        };
+
+        // --- Core System Design Concept: Modular Component Architecture ---
+        // Each counter is an independent module, encapsulating its own state and behavior.
+        // This promotes reusability, testability, and easier management in large applications.
+        function createCounterModule(containerElement, id) {
+            let count = 0; // State encapsulated within the module
+
+            // Create module's DOM structure
+            const moduleDiv = document.createElement('div');
+            moduleDiv.className = 'counter-module';
+            moduleDiv.id = `counter-${id}`;
+            moduleDiv.innerHTML = `
+                <h3>Counter Module ${id}</h3>
+                <div class="count-display">${count}</div>
+                <button class="decrement-btn">Decrement</button>
+                <button class="increment-btn">Increment</button>
+            `;
+            containerElement.appendChild(moduleDiv);
+
+            const countDisplay = moduleDiv.querySelector('.count-display');
+            const decrementBtn = moduleDiv.querySelector('.decrement-btn');
+            const incrementBtn = moduleDiv.querySelector('.increment-btn');
+
+            // Update UI and publish event on state change
+            const updateCount = (newCount) => {
+                count = newCount;
+                countDisplay.textContent = count;
+                // --- System Design Concept: Event-Driven Communication ---
+                // Module publishes its state change to the global bus.
+                // Other parts of the system can react without knowing this module directly.
+                EventBus.publish('counterUpdated', { id: id, count: count });
+            };
+
+            decrementBtn.addEventListener('click', () => updateCount(count - 1));
+            incrementBtn.addEventListener('click', () => updateCount(count + 1));
+
+            // Publish 'counterCreated' event when a new module is initialized
+            EventBus.publish('counterCreated', { id: id, count: count });
+
+            // Return an interface for potential external interaction (optional, but good practice)
+            return {
+                getId: () => id,
+                getCount: () => count,
+                remove: () => {
+                    moduleDiv.remove();
+                    EventBus.publish('counterRemoved', { id: id });
+                }
+            };
+        }
+
+        // --- Main Application Logic (Or another "System" Module) ---
+        const countersContainer = document.getElementById('counters-container');
+        const addCounterBtn = document.getElementById('add-counter');
+        const activeCountSpan = document.getElementById('active-count');
+        const lastUpdatedSpan = document.getElementById('last-updated');
+
+        let counterId = 0;
+        let activeCounters = new Map(); // To keep track of active modules
+
+        addCounterBtn.addEventListener('click', () => {
+            counterId++;
+            const newCounter = createCounterModule(countersContainer, counterId);
+            activeCounters.set(counterId, newCounter);
+            activeCountSpan.textContent = activeCounters.size; // Update global status
+        });
+
+        // --- Global System Listener for 'counterUpdated' events ---
+        // This demonstrates how a central part of the system can react to events
+        // from any counter module, maintaining a global view or status.
+        EventBus.subscribe('counterUpdated', (data) => {
+            lastUpdatedSpan.textContent = `Counter ${data.id} (Value: ${data.count})`;
+        });
+
+        // --- Global System Listener for 'counterCreated' events ---
+        EventBus.subscribe('counterCreated', (data) => {
+            console.log(`System: Counter ${data.id} created with initial value ${data.count}`);
+            activeCountSpan.textContent = activeCounters.size; // Ensure count is correct
+        });
+
+        // --- Global System Listener for 'counterRemoved' events (if implemented) ---
+        EventBus.subscribe('counterRemoved', (data) => {
+            console.log(`System: Counter ${data.id} removed.`);
+            activeCounters.delete(data.id);
+            activeCountSpan.textContent = activeCounters.size;
+            if (activeCounters.size === 0) {
+                lastUpdatedSpan.textContent = 'None';
+            }
+        });
+
+        // Initialize with one counter
+        addCounterBtn.click();
+    </script>
+</body>
+</html>
